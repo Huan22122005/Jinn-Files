@@ -1,36 +1,38 @@
 name: Build IPA
-
 on:
   workflow_dispatch:
-
 permissions:
   contents: write
-
 jobs:
   build:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-
       - name: Giai nen du an
         run: |
           if [ -f JinnFiles.zip ]; then unzip -q -o JinnFiles.zip; fi
           cd JinnFiles 2>/dev/null || true
           echo "WORKDIR=$(pwd)" >> $GITHUB_ENV
-
-      - name: Cai xcodegen
-        run: brew install xcodegen
-
+      - run: brew install xcodegen
       - name: Build
         working-directory: ${{ env.WORKDIR }}
         run: |
           set -o pipefail
           xcodegen generate 2>&1 | tee build.log
-          xcodebuild -project JinnFiles.xcodeproj -scheme JinnFiles \
-            -configuration Release \
+          xcodebuild -project JinnFiles.xcodeproj -scheme JinnFiles -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee -a build.log
-
+      - name: Hien loi bien dich
+        if: failure()
+        working-directory: ${{ env.WORKDIR }}
+        run: |
+          {
+            echo "### LOI BIEN DICH (chup man hinh phan nay)"
+            echo '```'
+            grep -E "error:|error: |fatal error|Command SwiftCompile failed|Undefined symbol" build.log | sort -u | head -40
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
+          grep -E "error:" build.log | sort -u | head -40 || true
       - name: Dong goi IPA (ten tep gom so phien ban)
         working-directory: ${{ env.WORKDIR }}
         run: |
@@ -44,36 +46,29 @@ jobs:
           find Payload -name ".DS_Store" -delete
           ditto -c -k --keepParent Payload "$IPA"
           ls -la "$IPA"
-
       - name: Kiem tra IPA
         working-directory: ${{ env.WORKDIR }}
         run: |
           unzip -tq "$IPA"
           {
             echo "### Thong tin IPA: $IPA (chup man hinh phan nay neu ky bi loi)"
-            echo
+            echo '```'
             ls -la "$IPA"
             shasum -a 256 "$IPA"
             unzip -l "$IPA" | head -12
             plutil -p Payload/JinnFiles.app/Info.plist | head -45
-            echo
+            echo '```'
           } >> $GITHUB_STEP_SUMMARY
-
       - name: Hien thi loi bien dich
         if: failure()
         working-directory: ${{ env.WORKDIR }}
         run: |
           {
-            echo '### Loi bien dich'
-            echo
-            if [ -f build.log ]; then
-              grep -E "error:|fatal error:|FAILED" build.log | sort -u | head -40
-            else
-              echo "Khong co build.log"
-            fi
-            echo
+            echo '### Loi (chup man hinh phan nay gui cho Claude)'
+            echo '```'
+            if [ -f build.log ]; then grep -E "error:|Fatal error|FAILED" build.log | sort -u | head -40; else echo "Khong co build.log"; fi
+            echo '```'
           } >> $GITHUB_STEP_SUMMARY
-
       - name: Dang IPA len Releases
         working-directory: ${{ env.WORKDIR }}
         env:
@@ -82,7 +77,6 @@ jobs:
           gh release create "v${VERSION}-build${{ github.run_number }}" "$IPA" \
             --title "Jinn Files ${VERSION} (build ${{ github.run_number }})" \
             --notes "IPA chua ky, cai bang cong cu sideload"
-
       - uses: actions/upload-artifact@v4
         with:
           name: JinnFiles${{ env.VERSION }}-ipa
