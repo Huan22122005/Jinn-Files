@@ -1,13 +1,44 @@
 name: Build IPA
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "May build (doi may khac neu GitHub het may Mac)"
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-26-intel
+          - macos-15
 permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Chon Xcode 26 (bat buoc cho giao dien Liquid Glass)
+        run: |
+          CUR=$(xcodebuild -version | head -1 | awk '{print $2}')
+          echo "Xcode mac dinh: $CUR"
+          if [ "${CUR%%.*}" != "26" ]; then
+            XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+            if [ -z "$XC" ]; then
+              echo "::error::May nay khong co Xcode 26 - khong the build giao dien Liquid Glass. Hay chon may macos-26 hoac macos-26-intel."
+              ls -d /Applications/Xcode*.app || true
+              exit 1
+            fi
+            sudo xcode-select -s "$XC/Contents/Developer"
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          {
+            echo "### May build: ${{ runner.os }} ${{ runner.arch }} (${{ inputs.runner || 'macos-26' }})"
+            echo '```'
+            xcodebuild -version
+            echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+            echo '```'
+          } >> $GITHUB_STEP_SUMMARY
       - name: Giai nen du an
         run: |
           if [ -f JinnFiles.zip ]; then unzip -q -o JinnFiles.zip; fi
