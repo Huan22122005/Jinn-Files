@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Chon Xcode 26 (bat buoc cho giao dien Liquid Glass)
         run: |
-          CUR=$(xcodebuild -version | head -1 | awk '{print $2}')
+          CUR=$(xcodebuild -version | awk 'NR==1{print $2}')
           echo "Xcode mac dinh: $CUR"
           if [ "${CUR%%.*}" != "26" ]; then
             XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
